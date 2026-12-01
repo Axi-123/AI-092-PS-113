@@ -18,7 +18,7 @@
 
 ## 2. Detailed Ownership Breakdown
 
-### 2.1 Ashwin Varghese: Enrollment, Sibling Relationships & Concessions
+### 2.1 Ashwin Varghese (2462318): Enrollment, Sibling Relationships & Concessions
 - **Assigned Modules:**
   - `student_enrollment`: Parses and validates student demographics, grade, section, admission date, and admission category.
   - `sibling_manager`: Maintains sibling groups, computes chronological birth/enrollment seniority, and implements dynamic re-ranking when elder siblings withdraw.
@@ -35,7 +35,7 @@
 
 ---
 
-### 2.2 Aveepsa Hatua: Fee Structures, Installment Plans & Add-ons
+### 2.2 Aveepsa Hatua (2462319): Fee Structures, Installment Plans & Add-ons
 - **Assigned Modules:**
   - `fee_structure_master`: Ingests and stores grade-wise rates for tuition, development, lab, activity, and exam heads, plus flat admission fees.
   - `installment_engine`: Computes Annual (3% tuition discount), Term (40/30/30 on 10 Apr, 10 Aug, 10 Dec), and Monthly (10 equal installments Apr–Jan) schedules, enforcing plan change locks post-first-due-date and absorbing rounding residues into the 10th installment.
@@ -54,7 +54,7 @@
 
 ---
 
-### 2.3 Axilia Jennifer B: Payments, Penalties, Withdrawals & Reporting
+### 2.3 Axilia Jennifer B (2462320): Payments, Penalties, Withdrawals & Reporting
 - **Assigned Modules:**
   - `payment_allocator`: Ingests payments and applies the BR-07 waterfall hierarchy (Late fees $\rightarrow$ Tuition $\rightarrow$ Other heads $\rightarrow$ Add-ons $\rightarrow$ Next installment), managing overpayment as advance credit.
   - `late_fee_engine`: Tracks overdue days, applies the 7-day April grace period, accrues Rs 50/day late fee up to Rs 1,500/installment, flags Defaulters (>60 days), and toggles exam hall ticket status to `WITHHELD`.

@@ -2,7 +2,7 @@
 
 **Project:** PS-113 — School Fee Management Engine with Installments, Sibling Concessions, Late Fees and Add-ons  
 **Team ID:** AI-092  
-**Team Members:** Ashwin Varghese (2462318), Aveepsa Hatua (2462319), Axilia Jennifer B (2462320)  
+**Team Members:** Axilia Jennifer B (2462320), Aveepsa Hatua (2462319), Ashwin Varghese (2462318)  
 **Implementation Stack:** Python 3.10+ (Standard Library, Dataclasses, Enum, Decimal, Pytest)  
 **Interface:** Command-file driven CLI engine (No GUI)
 
