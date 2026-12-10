@@ -1,0 +1,743 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>AI-092 · PS-113 — Week 1 System Design Document</title>
+<style>
+/* ── Print & screen base ───────────────────────────────────────────── */
+@page {
+  size: A4;
+  margin: 1in;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  font-family: 'Times New Roman', Times, serif;
+  font-size: 12pt;
+  line-height: 1.15;
+  color: #000;
+  margin: 0;
+  padding: 0;
+  background: #fff;
+}
+
+/* ── Page border simulation (screen only; @page border on print) ─── */
+@media screen {
+  body {
+    max-width: 210mm;
+    margin: 20px auto;
+    padding: 1in;
+    border: 1px solid #aaa;
+    box-shadow: 0 2px 10px rgba(0,0,0,.15);
+    min-height: 297mm;
+  }
+}
+
+@media print {
+  body {
+    padding: 0;
+    margin: 0;
+    border: none;
+  }
+  /* Thin border on each printed page via outline on a wrapper */
+  .page-border {
+    position: fixed;
+    top: 0.25in; left: 0.25in; right: 0.25in; bottom: 0.25in;
+    border: 0.5pt solid #aaa;
+    pointer-events: none;
+    z-index: 9999;
+  }
+}
+
+/* ── Typography ────────────────────────────────────────────────────── */
+p { margin: 0.5em 0; text-align: justify; }
+
+h1 { font-size: 17pt; font-family: 'Times New Roman', Times, serif; margin: 0 0 0.3em 0; }
+h2 { font-size: 14pt; font-family: 'Times New Roman', Times, serif; margin: 1.3em 0 0.3em 0; border-bottom: 0.5pt solid #ccc; padding-bottom: 2pt; }
+h3 { font-size: 12pt; font-family: 'Times New Roman', Times, serif; margin: 1em 0 0.2em 0; }
+h4 { font-size: 12pt; font-family: 'Times New Roman', Times, serif; font-style: italic; margin: 0.8em 0 0.2em 0; }
+
+hr { border: none; border-top: 0.5pt solid #ccc; margin: 1em 0; }
+
+/* ── Header & Footer (screen simulation) ──────────────────────────── */
+.doc-header {
+  font-style: italic;
+  font-size: 10pt;
+  color: #555;
+  text-align: right;
+  border-bottom: 0.5pt solid #ccc;
+  padding-bottom: 4pt;
+  margin-bottom: 1em;
+}
+
+.doc-footer {
+  font-style: italic;
+  font-size: 9pt;
+  color: #555;
+  border-top: 0.5pt solid #ccc;
+  padding-top: 4pt;
+  margin-top: 2em;
+  display: flex;
+  justify-content: space-between;
+}
+
+/* ── Print header/footer via CSS (Chromium supports this in headless) */
+@media print {
+  .doc-header, .doc-footer { display: none; }
+}
+
+/* Running header/footer for print (supported by WeasyPrint / Prince) */
+.running-header {
+  position: running(header);
+  font-style: italic;
+  font-size: 10pt;
+  color: #555;
+  text-align: center;
+}
+.running-footer-left {
+  position: running(footer-left);
+  font-style: italic;
+  font-size: 9pt;
+  color: #555;
+}
+@page {
+  @top-center { content: element(header); }
+  @bottom-left { content: element(footer-left); }
+  @bottom-right {
+    content: "Page " counter(page) " of " counter(pages);
+    font-family: 'Times New Roman', Times, serif;
+    font-style: italic;
+    font-size: 9pt;
+    color: #555;
+  }
+}
+
+/* ── Tables ────────────────────────────────────────────────────────── */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 10pt;
+  margin: 0.6em 0;
+  page-break-inside: auto;
+}
+th, td {
+  border: 0.5pt solid #666;
+  padding: 4pt 6pt;
+  vertical-align: top;
+  text-align: left;
+}
+th {
+  background: #e8e8e8;
+  font-weight: bold;
+  font-style: italic;
+}
+tr:nth-child(even) td { background: #f9f9f9; }
+
+/* ── Code / Pre ────────────────────────────────────────────────────── */
+pre {
+  font-family: 'Courier New', Courier, monospace;
+  font-size: 8.5pt;
+  background: #f5f5f5;
+  border: 0.5pt solid #ccc;
+  padding: 8pt;
+  white-space: pre-wrap;
+  word-break: break-all;
+  page-break-inside: avoid;
+  margin: 0.5em 0;
+}
+code {
+  font-family: 'Courier New', Courier, monospace;
+  font-size: 9.5pt;
+  background: #f0f0f0;
+  padding: 1pt 3pt;
+  border-radius: 2px;
+}
+
+/* ── Mermaid diagram box ───────────────────────────────────────────── */
+.diagram-box {
+  background: #fffde7;
+  border: 0.5pt solid #d4a900;
+  border-radius: 3px;
+  padding: 8pt 10pt;
+  margin: 0.6em 0;
+  page-break-inside: avoid;
+}
+.diagram-box .diagram-label {
+  font-size: 9pt;
+  font-style: italic;
+  color: #7a6000;
+  margin-bottom: 4pt;
+  font-weight: bold;
+}
+.diagram-box pre {
+  background: transparent;
+  border: none;
+  padding: 0;
+  margin: 0;
+  font-size: 8pt;
+  color: #333;
+}
+
+/* ── Lists ─────────────────────────────────────────────────────────── */
+ol, ul { margin: 0.4em 0 0.4em 1.5em; padding: 0; }
+li { margin: 0.2em 0; text-align: justify; }
+
+/* ── Inline styles ─────────────────────────────────────────────────── */
+strong { font-weight: bold; }
+em { font-style: italic; }
+
+/* ── Cover / meta block ─────────────────────────────────────────────── */
+.meta-block {
+  margin-bottom: 1em;
+  font-size: 11pt;
+  line-height: 1.4;
+}
+.meta-block p { text-align: left; margin: 0.15em 0; }
+</style>
+</head>
+<body>
+
+<!-- Running header/footer elements (for WeasyPrint / Prince) -->
+<div class="running-header">AI-092 · PS-113 — School Fee Management Engine | Week 1 System Design</div>
+<div class="running-footer-left">Axilia Jennifer B (2462320) | Aveepsa Hatua (2462319) | Ashwin Varghese (2462318)</div>
+
+<!-- Page border div (print only) -->
+<div class="page-border"></div>
+
+<!-- Screen header -->
+<div class="doc-header">AI-092 &middot; PS-113 &mdash; School Fee Management Engine &nbsp;&nbsp;|&nbsp;&nbsp; Week 1 System Design</div>
+
+<!-- ════════════════════════════════════════════════════════════════════ -->
+
+<h1>Week 1 System Design Document: School Fee Management Engine</h1>
+
+<div class="meta-block">
+  <p><strong>Project:</strong> PS-113 &mdash; School Fee Management Engine with Installments, Sibling Concessions, Late Fees and Add-ons</p>
+  <p><strong>Team ID:</strong> AI-092</p>
+  <p><strong>Team Members:</strong> Axilia Jennifer B (2462320), Aveepsa Hatua (2462319), Ashwin Varghese (2462318)</p>
+  <p><strong>Implementation Stack:</strong> Python 3.10+ (Standard Library, Dataclasses, Enum, Decimal, Pytest)</p>
+  <p><strong>Interface:</strong> Command-file driven CLI engine (No GUI)</p>
+</div>
+
+<hr>
+
+<h2>1. System Scope &amp; Objectives</h2>
+
+<h3>1.1 Problem Statement</h3>
+<p>The PS-113 Fee Management Engine automates K-12 school fee computation across standard fee heads, resolves multi-tier concession stacking with hard caps, generates installment schedules (Annual, Term, Monthly), incorporates route/room add-ons with pro-rating, executes a strict payment allocation waterfall, tracks late penalties and defaulter lists, and manages mid-year events (admissions, withdrawals, cheque dishonor).</p>
+
+<h3>1.2 Core Functional Capabilities</h3>
+<ol>
+  <li><strong>Fee Master Ingestion:</strong> Ingest grade-wise fee heads (Tuition, Development, Lab, Activity, Exam) and add-on rate cards.</li>
+  <li><strong>Student Onboarding:</strong> Record demographics, grade, section, admission date, sibling linkages, and concession categories.</li>
+  <li><strong>Installment Generation:</strong> Calculate annual net demands and produce scheduled installment breakdowns with rounding absorption.</li>
+  <li><strong>Add-on Services Management:</strong> Dynamically attach or terminate Transport and Hostel services with mid-month pro-rating.</li>
+  <li><strong>Waterfall Settlement:</strong> Ingest payments, allocate strictly by priority (Late Fees &rarr; Tuition &rarr; Other Heads &rarr; Add-ons &rarr; Next Installment), and maintain advance credits.</li>
+  <li><strong>Penalties &amp; Discipline:</strong> Compute daily late fees, apply April grace periods, cap penalties, flag defaulters (&gt;60 days), and withhold exam hall tickets.</li>
+  <li><strong>Lifecycle Events:</strong> Handle mid-year admissions with cutoff pro-rating, withdrawal notice validation, refund calculations, TC clearance, and cheque bounce reversals.</li>
+  <li><strong>Reporting &amp; CLI:</strong> Produce itemized Fee Demands, Student Account Ledgers, and Defaulter Lists for arbitrary evaluation dates.</li>
+</ol>
+
+<hr>
+
+<h2>2. Architecture &amp; Pipeline Design</h2>
+
+<h3>2.1 Layered Architecture Overview</h3>
+<p>The engine follows a modular, decoupled domain design adhering to Single Responsibility and explicit interface contracts:</p>
+
+<pre>[ Input Layer: Command Files / CSV Ingestion ]
+                    │
+                    ▼
+[ Core Domain Layer: Entities, Value Objects &amp; Aggregates ]
+  ├── Student &amp; Sibling Hierarchy (Ashwin)
+  ├── Fee Structures, Installments &amp; Add-ons (Aveepsa)
+  └── Payments, Penalties &amp; Ledger Accounts (Axilia)
+                    │
+                    ▼
+[ Calculation &amp; Business Rule Pipelines ]
+  ├── Concession &amp; Stacking Pipeline (BR-02, BR-03, BR-12)
+  ├── Schedule Generation Pipeline (BR-01, BR-04, BR-05, BR-11)
+  └── Payment Waterfall &amp; Reversal Pipeline (BR-06, BR-07, BR-09, BR-10)
+                    │
+                    ▼
+[ Output Layer: Ledgers, Demand Receipts, Defaulter Reports ]</pre>
+
+<h3>2.2 Calculation Precedence Waterfall (BR-12)</h3>
+<p>All financial evaluations execute deterministically in this sequential order:</p>
+<ol>
+  <li><strong>Category Concession:</strong> Evaluate highest qualifying single category (Staff Ward 50%, Merit 25%, EWS 100%).</li>
+  <li><strong>Sibling Stacking:</strong> Add 10% (2nd child) or 20% (3rd+ child) additively to the category concession.</li>
+  <li><strong>Combined Cap:</strong> Enforce 60% hard cap on combined tuition concession (EWS statutory 100% applies standalone). Compute Net Tuition.</li>
+  <li><strong>Plan Discount:</strong> Apply 3% discount on Net Tuition if the Annual plan is chosen.</li>
+  <li><strong>Installment Split:</strong> Divide net annual fees into scheduled installments (Annual 100%, Term 40/30/30, Monthly equal 10-way with January absorbing residue).</li>
+  <li><strong>Add-ons Attachment:</strong> Append pro-rated monthly Transport and Hostel charges (plus one-time security deposit) to active installments.</li>
+  <li><strong>Late Fee Assessment:</strong> On any assessment date post due date / grace period, accrue Rs&nbsp;50/day up to Rs&nbsp;1,500/installment.</li>
+</ol>
+
+<hr>
+
+<h2>3. Domain Model &amp; UML Diagrams</h2>
+
+<h3>3.1 Class Diagram</h3>
+<p>The core entities, relationships, attributes, and multiplicities are modeled below:</p>
+
+<div class="diagram-box">
+  <div class="diagram-label">&#128202; UML Class Diagram (Mermaid source &mdash; render at mermaid.live)</div>
+  <pre>classDiagram
+    direction TB
+
+    class Student {
+        +String studentId
+        +String name
+        +String grade
+        +String section
+        +Date admissionDate
+        +String siblingGroupId
+        +CategoryConcession categoryConcession
+        +StudentStatus status
+        +HallTicketStatus hallTicketStatus
+        +Date withdrawalDate
+        +getSiblingRank() int
+    }
+
+    class SiblingGroup {
+        +String groupId
+        +List~String~ studentIds
+        +reRankSiblings() void
+        +getActiveSiblingCount() int
+    }
+
+    class FeeStructure {
+        +String grade
+        +int academicYear
+        +Decimal tuitionFee
+        +Decimal developmentFee
+        +Decimal labFee
+        +Decimal activityFee
+        +Decimal examFee
+        +Decimal admissionFee
+    }
+
+    class InstallmentSchedule {
+        +String scheduleId
+        +String studentId
+        +InstallmentPlan planType
+        +Decimal totalAnnualFee
+        +Decimal netTuition
+        +Decimal planDiscountAmount
+        +boolean isLocked
+        +generateSchedule() void
+    }
+
+    class Installment {
+        +String installmentId
+        +int installmentNumber
+        +Date dueDate
+        +Date gracePeriodEnd
+        +Decimal tuitionDue
+        +Decimal otherHeadsDue
+        +Decimal addOnsDue
+        +Decimal lateFeeAccrued
+        +Decimal amountPaid
+        +InstallmentStatus status
+        +getRemainingBalance() Decimal
+        +computeLateFee(Date asOfDate) Decimal
+    }
+
+    class AddOnBooking {
+        +String bookingId
+        +String studentId
+        +AddOnType type
+        +Date startDate
+        +Date endDate
+        +Decimal monthlyRate
+        +boolean isActive
+    }
+
+    class TransportAddOn {
+        +TransportZone zone
+        +Decimal monthlyFee
+        +boolean joinedMidMonth
+        +isFullMonthCharged() boolean
+    }
+
+    class HostelAddOn {
+        +HostelRoomType roomType
+        +Decimal monthlyFee
+        +Decimal securityDeposit
+        +Decimal damagesDeducted
+        +boolean isDepositRefunded
+    }
+
+    class Payment {
+        +String paymentId
+        +String studentId
+        +Date paymentDate
+        +Decimal totalAmount
+        +PaymentMode mode
+        +String chequeNumber
+        +PaymentStatus status
+        +recordBounce(Date bounceDate) void
+    }
+
+    class PaymentAllocation {
+        +String allocationId
+        +String paymentId
+        +String installmentId
+        +AllocationHead head
+        +Decimal allocatedAmount
+    }
+
+    class LedgerEntry {
+        +String entryId
+        +String studentId
+        +Date timestamp
+        +TransactionType type
+        +String referenceId
+        +AllocationHead head
+        +Decimal debitAmount
+        +Decimal creditAmount
+        +Decimal runningBalance
+    }
+
+    class WithdrawalRequest {
+        +String requestId
+        +String studentId
+        +Date requestDate
+        +Date effectiveWithdrawalDate
+        +int daysNoticeGiven
+        +Decimal tuitionRefundAmount
+        +Decimal depositRefundAmount
+        +boolean isEligibleForRefund
+        +TCStatus tcStatus
+    }
+
+    class FeeRevision {
+        +String revisionId
+        +Decimal percentageHike
+        +boolean isBoardApproved
+        +Date effectiveDate
+        +boolean appliesMidYear
+    }
+
+    %% Enumerations
+    class CategoryConcession {
+        &lt;&lt;enumeration&gt;&gt;
+        NONE
+        STAFF_WARD
+        MERIT
+        EWS
+    }
+    class InstallmentPlan {
+        &lt;&lt;enumeration&gt;&gt;
+        ANNUAL
+        TERM
+        MONTHLY
+    }
+    class InstallmentStatus {
+        &lt;&lt;enumeration&gt;&gt;
+        SCHEDULED
+        DUE
+        OVERDUE
+        DEFAULTER
+        PARTIALLY_PAID
+        PAID
+    }
+    class AddOnType {
+        &lt;&lt;enumeration&gt;&gt;
+        TRANSPORT
+        HOSTEL
+    }
+    class TransportZone {
+        &lt;&lt;enumeration&gt;&gt;
+        ZONE_A
+        ZONE_B
+        ZONE_C
+    }
+    class HostelRoomType {
+        &lt;&lt;enumeration&gt;&gt;
+        SHARED
+        SINGLE
+    }
+    class PaymentMode {
+        &lt;&lt;enumeration&gt;&gt;
+        CASH
+        CHEQUE
+        ONLINE
+    }
+    class PaymentStatus {
+        &lt;&lt;enumeration&gt;&gt;
+        PROCESSED
+        BOUNCED
+        REVERSED
+    }
+    class AllocationHead {
+        &lt;&lt;enumeration&gt;&gt;
+        LATE_FEE
+        TUITION
+        OTHER_HEADS
+        ADD_ONS
+        ADVANCE_CREDIT
+    }
+    class TransactionType {
+        &lt;&lt;enumeration&gt;&gt;
+        DEBIT
+        CREDIT
+    }
+    class StudentStatus {
+        &lt;&lt;enumeration&gt;&gt;
+        ACTIVE
+        WITHDRAWN
+    }
+    class HallTicketStatus {
+        &lt;&lt;enumeration&gt;&gt;
+        ACTIVE
+        WITHHELD
+    }
+    class TCStatus {
+        &lt;&lt;enumeration&gt;&gt;
+        PENDING_CLEARANCE
+        ISSUED
+    }
+
+    SiblingGroup "0..1" o-- "0..*" Student : groups
+    Student "1" --> "1" FeeStructure : billed_by
+    Student "1" *-- "1" InstallmentSchedule : owns
+    InstallmentSchedule "1" *-- "1..*" Installment : contains
+    Student "1" *-- "0..*" AddOnBooking : subscribes
+    AddOnBooking &lt;|-- TransportAddOn : specializes
+    AddOnBooking &lt;|-- HostelAddOn : specializes
+    Student "1" *-- "0..*" Payment : makes
+    Payment "1" *-- "1..*" PaymentAllocation : allocates_to
+    Installment "1" o-- "0..*" PaymentAllocation : receives
+    Student "1" *-- "0..*" LedgerEntry : tracks
+    Student "1" o-- "0..1" WithdrawalRequest : requests
+    FeeStructure "1" o-- "0..*" FeeRevision : subjected_to</pre>
+</div>
+
+<h3>3.2 State Diagram: Installment &amp; Payment Lifecycle</h3>
+<p>Captures installment status transitions, April grace period, late fee escalation, defaulter listing, and cheque dishonor reversals:</p>
+
+<div class="diagram-box">
+  <div class="diagram-label">&#128202; State Diagram (Mermaid source &mdash; render at mermaid.live)</div>
+  <pre>stateDiagram-v2
+    [*] --> SCHEDULED : Schedule Generated (BR-01)
+
+    SCHEDULED --> DUE : Calendar Due Date Arrived
+
+    state DueChoice &lt;&lt;choice&gt;&gt;
+    DUE --> DueChoice : Evaluate Month &amp; Due Date
+
+    DueChoice --> GRACE_PERIOD : April Installment (Within 7 Days)
+    DueChoice --> OVERDUE : Non-April Installment (Day Post Due Date)
+
+    GRACE_PERIOD --> OVERDUE : Grace Window Expires (Day 8+)
+    GRACE_PERIOD --> PAID : Full Payment Received (Late Fee = Rs 0)
+    GRACE_PERIOD --> PARTIALLY_PAID : Partial Payment Received
+
+    OVERDUE --> OVERDUE : Accrue Rs 50/day (Capped at Rs 1,500)
+    OVERDUE --> DEFAULTER : Unpaid Dues &gt; 60 Days (Hall Ticket WITHHELD)
+    OVERDUE --> PARTIALLY_PAID : Partial Payment Allocated (BR-07)
+    OVERDUE --> PAID : Full Outstanding Settled
+
+    DEFAULTER --> PARTIALLY_PAID : Partial Payment (Dues Remain)
+    DEFAULTER --> PAID : All Overdue Cleared (Hall Ticket Restored)
+
+    PARTIALLY_PAID --> OVERDUE : Next Assessment Cycle (Balance Overdue)
+    PARTIALLY_PAID --> DEFAULTER : Balance Unpaid &gt; 60 Days
+    PARTIALLY_PAID --> PAID : Remaining Balance Cleared
+
+    state ChequeBounce &lt;&lt;choice&gt;&gt;
+    PAID --> ChequeBounce : Cheque Bounces (BR-10)
+    PARTIALLY_PAID --> ChequeBounce : Cheque Bounces (BR-10)
+
+    ChequeBounce --> OVERDUE : Dishonor Processed (Dues &lt;= 60 Days)
+    ChequeBounce --> DEFAULTER : Dishonor Processed (Dues &gt; 60 Days)
+
+    PAID --> [*] : Academic Year Concluded</pre>
+</div>
+
+<hr>
+
+<h2>4. Business Rules Synthesis Matrix</h2>
+
+<table>
+  <thead>
+    <tr>
+      <th>Rule ID</th>
+      <th>Name</th>
+      <th>Core Conditions &amp; Calculation Formula</th>
+      <th>Key Output / Threshold</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>BR-01</strong></td>
+      <td>Installment Plans</td>
+      <td><strong>Annual:</strong> 1 payment, 3% discount on net tuition.<br><strong>Term:</strong> 40% (10 Apr), 30% (10 Aug), 30% (10 Dec).<br><strong>Monthly:</strong> 10 equal installments (Apr&ndash;Jan); Jan absorbs rounding.<br>Plan locked after 1st due date.</td>
+      <td>Itemized schedule; plan lock enforcement.</td>
+    </tr>
+    <tr>
+      <td><strong>BR-02</strong></td>
+      <td>Sibling Concessions</td>
+      <td>1st child: 0%; 2nd child: 10% on tuition; 3rd+ child: 20% on tuition.<br>Eldest withdrawal triggers dynamic re-ranking from next installment.</td>
+      <td>Seniority rank; tuition concession %.</td>
+    </tr>
+    <tr>
+      <td><strong>BR-03</strong></td>
+      <td>Category Concessions</td>
+      <td>Staff Ward: 50% tuition; Merit (&ge;90%): 25% tuition; EWS: 100% tuition + 50% other heads.<br>Highest category applies; stacks additively with sibling; <strong>capped at 60% on tuition</strong>.</td>
+      <td>Net concession % per head.</td>
+    </tr>
+    <tr>
+      <td><strong>BR-04</strong></td>
+      <td>Transport Charges</td>
+      <td>Zone A: Rs&nbsp;1,800/mo, Zone B: Rs&nbsp;2,400/mo, Zone C: Rs&nbsp;3,000/mo.<br>Mid-month: Joined &le;15th = 100% month; joined &ge;16th = 50% month.<br>Exempt from all concessions.</td>
+      <td>Monthly transport billing line item.</td>
+    </tr>
+    <tr>
+      <td><strong>BR-05</strong></td>
+      <td>Hostel Charges</td>
+      <td>Shared: Rs&nbsp;9,000/mo; Single: Rs&nbsp;12,000/mo (includes mess).<br>Security deposit: 1 month rate, refundable minus damages.<br>Exempt from all concessions.</td>
+      <td>Monthly hostel fee + 1-time deposit.</td>
+    </tr>
+    <tr>
+      <td><strong>BR-06</strong></td>
+      <td>Late Fees &amp; Defaulters</td>
+      <td>Rs&nbsp;50/day overdue; capped at Rs&nbsp;1,500/installment.<br>7-day grace on April installment (due 10 Apr, late fee starts 18 Apr).<br>Dues &gt;60 days &rarr; <code>DEFAULTER</code> &amp; Hall Ticket <code>WITHHELD</code>.</td>
+      <td>Late fee debit; Defaulter flag; Hall ticket status.</td>
+    </tr>
+    <tr>
+      <td><strong>BR-07</strong></td>
+      <td>Payment Allocation</td>
+      <td>Strict waterfall: 1. Late Fees &rarr; 2. Oldest Tuition &rarr; 3. Oldest Other Heads &rarr; 4. Oldest Add-ons &rarr; 5. Next Installment.<br>Surplus becomes Advance Credit.</td>
+      <td>Allocated line items; advance credit ledger.</td>
+    </tr>
+    <tr>
+      <td><strong>BR-08</strong></td>
+      <td>Mid-Year Admission</td>
+      <td>Admission Fee: Rs&nbsp;10,000 flat (no pro-rating).<br>Development Fee: 100% full (no pro-rating).<br>Tuition &amp; other heads pro-rated: Joined &le;15th includes month; &ge;16th excludes month.</td>
+      <td>Customized mid-year fee schedule.</td>
+    </tr>
+    <tr>
+      <td><strong>BR-09</strong></td>
+      <td>Withdrawal &amp; Refunds</td>
+      <td>Tuition refunded only for full unstarted terms with &ge;30 days notice.<br>Other heads non-refundable. Last term withdrawal = Rs&nbsp;0 refund.<br>TC issued only when net dues = Rs&nbsp;0.</td>
+      <td>Refund statement; TC authorization.</td>
+    </tr>
+    <tr>
+      <td><strong>BR-10</strong></td>
+      <td>Cheque Bounce</td>
+      <td>Flat Rs&nbsp;500 bounce charge debited.<br>Credit reversed as of original presentation date.<br>Late fee recomputed retroactively from due date up to current date.</td>
+      <td>Reversal entry; Rs&nbsp;500 penalty; late fee adjustment.</td>
+    </tr>
+    <tr>
+      <td><strong>BR-11</strong></td>
+      <td>Fee Revisions</td>
+      <td>&le;10%: Mid-year applicable only to pending installments.<br>&gt;10%: Requires <code>BOARD_APPROVED</code> flag; deferred to next academic year.</td>
+      <td>Revised future installments or rejection error.</td>
+    </tr>
+    <tr>
+      <td><strong>BR-12</strong></td>
+      <td>Calculation Precedence</td>
+      <td>1. Category &rarr; 2. Sibling Stacking &rarr; 3. 60% Cap &rarr; 4. 3% Annual Discount &rarr; 5. Installment Split &rarr; 6. Add-ons &rarr; 7. Late Fees.</td>
+      <td>Deterministic end-to-end ledger reconciliation.</td>
+    </tr>
+  </tbody>
+</table>
+
+<hr>
+
+<h2>5. Domain Glossary Highlights</h2>
+<ul>
+  <li><strong>Fee Heads:</strong> Distinct billing buckets comprising Tuition, Development, Lab, Activity, Exam, and one-time Admission fees.</li>
+  <li><strong>Combined Concession Cap:</strong> Hard 60% ceiling on stacked category and sibling tuition discounts.</li>
+  <li><strong>Waterfall Allocation:</strong> Priority-based settlement of partial payments preventing penalty bypass.</li>
+  <li><strong>Advance Credit:</strong> Overpayment buffer stored on student accounts to clear future installment dues.</li>
+  <li><strong>Defaulter &amp; Hall Ticket Withholding:</strong> Academic restriction triggered automatically when dues exceed 60 days past maturity.</li>
+  <li><strong>TC Clearance:</strong> Mandatory account reconciliation condition requiring zero debit balance before issuing a Transfer Certificate.</li>
+</ul>
+
+<hr>
+
+<h2>6. Module Ownership &amp; Team Responsibilities</h2>
+
+<ul>
+  <li>
+    <strong>Ashwin Varghese (<code>2462318</code>):</strong>
+    <ul>
+      <li><em>Modules:</em> <code>student_enrollment</code>, <code>sibling_manager</code>, <code>concession_calculator</code>.</li>
+      <li><em>Rules:</em> BR-02, BR-03, BR-08 (onboarding), BR-12 (steps 1&ndash;3).</li>
+      <li><em>Testing Focus:</em> Seniority ranking, mid-term withdrawal re-ranking, category selection, additive stacking, and the 60% combined cap.</li>
+    </ul>
+  </li>
+  <li>
+    <strong>Aveepsa Hatua (<code>2462319</code>):</strong>
+    <ul>
+      <li><em>Modules:</em> <code>fee_structure_master</code>, <code>installment_engine</code>, <code>addon_manager</code>, <code>fee_revision</code>.</li>
+      <li><em>Rules:</em> BR-01, BR-04, BR-05, BR-11, BR-12 (steps 4&ndash;6).</li>
+      <li><em>Testing Focus:</em> 40/30/30 term split, monthly rounding residue in January, plan change lock post due date, transport 15th/16th pro-rating, hostel deposit collection, and fee revision thresholds.</li>
+    </ul>
+  </li>
+  <li>
+    <strong>Axilia Jennifer B (<code>2462320</code>):</strong>
+    <ul>
+      <li><em>Modules:</em> <code>payment_allocator</code>, <code>late_fee_engine</code>, <code>cheque_bounce_handler</code>, <code>withdrawal_settlement</code>, <code>reporting_cli</code>.</li>
+      <li><em>Rules:</em> BR-06, BR-07, BR-09, BR-10, BR-12 (step 7).</li>
+      <li><em>Testing Focus:</em> Strict waterfall settlement order, advance credit rollover, April 7-day grace cutoff, Rs&nbsp;1,500 late fee cap, day 61 defaulter &amp; hall ticket withholding, cheque bounce reversal, and 30-day withdrawal refund criteria.</li>
+    </ul>
+  </li>
+</ul>
+
+<hr>
+
+<h2>7. Critical Edge Case Handlers</h2>
+<ol>
+  <li><strong>Staff Ward who is also a 3rd Sibling (Combined Cap):</strong><br>
+    <em>Calculation:</em> Staff Ward (50%) + 3rd Sibling (20%) = 70%.<br>
+    <em>Resolution:</em> Enforce hard cap at <strong>60%</strong> on tuition. Remaining 40% tuition is billed.
+  </li>
+  <li><strong>Transport Joined on the 15th vs 16th:</strong><br>
+    <em>Resolution:</em> Joined on the 15th bills 100% of the month&rsquo;s fee; joined on the 16th bills 50%.
+  </li>
+  <li><strong>Payment on the 7th Day of April Grace Period:</strong><br>
+    <em>Resolution:</em> Payment on 17 April incurs Rs&nbsp;0 late fee. Payment on 18 April accrues late fees starting from day 8.
+  </li>
+  <li><strong>Eldest Sibling Withdrawing Mid-Term with Re-ranking:</strong><br>
+    <em>Resolution:</em> Past installments remain unchanged; remaining siblings re-rank from the next upcoming installment (2nd child becomes eldest and pays 100%; 3rd becomes 2nd and gets 10%).
+  </li>
+  <li><strong>Bounced Cheque for an Installment Already Past Late Fee Cap:</strong><br>
+    <em>Resolution:</em> Debit Rs&nbsp;500 penalty; late fee remains capped at Rs&nbsp;1,500 (total penalty = Rs&nbsp;2,000).
+  </li>
+  <li><strong>Mid-Year Admission on the 16th:</strong><br>
+    <em>Resolution:</em> Admission month is excluded from remaining academic months pro-ration. Admission fee (Rs&nbsp;10,000) and Development fee are charged in full.
+  </li>
+  <li><strong>Withdrawal Notice Given Exactly 30 Days Before Term Start:</strong><br>
+    <em>Resolution:</em> Notice &ge;30 days is valid; tuition for that unstarted term and subsequent unstarted terms is refunded. Non-tuition heads are non-refundable.
+  </li>
+  <li><strong>Monthly Plan Rounding Residue on January Installment:</strong><br>
+    <em>Resolution:</em> Installments 1 through 9 take integer floor &lfloor;Total / 10&rfloor;; installment 10 absorbs all residual fractions.
+  </li>
+</ol>
+
+<hr>
+
+<h2>8. Clarification Questions (Marked for University Review)</h2>
+<ol>
+  <li><strong>Annual Plan Due Date:</strong> The PDF defines Term due dates (10 Apr, 10 Aug, 10 Dec) but does not state an explicit single date for the Annual plan. <em>Assumed:</em> 10 April matching Term 1.</li>
+  <li><strong>Monthly Plan Due Dates:</strong> The PDF defines 10 monthly installments (Apr&ndash;Jan) without specifying the calendar day of each month. <em>Assumed:</em> 10th of each respective month.</li>
+  <li><strong>Mid-Year Admission Pro-ration Denominator:</strong> Does the pro-ration formula use 10 academic months (Apr&ndash;Jan) or 12 calendar months? <em>Assumed:</em> 10 academic billing months.</li>
+  <li><strong>Twins / Multiple Sibling Seniority:</strong> When siblings have identical admission dates and ages, how is eldest determined? <em>Assumed:</em> Student ID alphanumeric order.</li>
+  <li><strong>Damages Exceeding Hostel Deposit:</strong> If assessed hostel damages exceed the 1-month deposit, does the excess debit to the student ledger and block TC issuance? <em>Assumed:</em> Yes, added as an unbilled debit.</li>
+  <li><strong>Defaulter Status Restoration:</strong> If a defaulter makes a partial payment that brings overdue days or amounts down without fully clearing the balance, is hall ticket withholding lifted? <em>Assumed:</em> Clearance of all overdue balances is required to restore hall ticket status.</li>
+</ol>
+
+<!-- ── Screen footer ─────────────────────────────────────────────────── -->
+<div class="doc-footer">
+  <span><em>Axilia Jennifer B (2462320) | Aveepsa Hatua (2462319) | Ashwin Varghese (2462318)</em></span>
+  <span><em>AI-092 &middot; PS-113 &mdash; Week 1 System Design</em></span>
+</div>
+
+</body>
+</html>
