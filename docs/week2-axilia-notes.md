@@ -1,0 +1,7 @@
+# Week 2 payment integration
+
+Axilia Jennifer B (2462320) owns BR-07 settlement. No shared installment model was present. Aveepsa can supply an adapter yielding one DueLine per outstanding installment and fee head, including separately assessed late fees. Each line carries the student ID, installment ID, due date, allocation group, actual head name and outstanding Decimal balance. Supply a consistent due date per installment and a current snapshot at each command date.
+
+Keep one PaymentLedger per serial CLI run. Submit payments in chronological order with unique payment IDs. A receipt records the payment, opening advance credit, itemized allocations, remaining balances for affected lines and closing credit. Apply each change to the corresponding demand before the next call. Unlisted lines retain their prior balances. When new demands mature, call apply_credit with updated lines even if no new payment arrives. Overpayments stay on the individual student's account.
+
+BR-07 prioritizes all matured late fees by age, then tuition, other heads and add-ons within each installment, oldest first. The rule does not specify priorities between installments due on the same day or between heads within a group. The adapter's input order resolves ties provisionally. Currency precision and rounding policy also await confirmation. Supply amounts at the agreed precision; the allocator uses Decimal without a separate rounding step. Cross-run persistence of receipts and advance balances requires ledger integration.
