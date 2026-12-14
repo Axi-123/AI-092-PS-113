@@ -224,7 +224,7 @@ def change_payment_plan(
     admission_fee: Optional[DecimalInput] = None,
     is_mid_year: bool = False,
     admission_date: Optional[DateInput] = None,
-    calendar: ProrationCalendar = ProrationCalendar.ACADEMIC_YEAR_12,
+    calendar: ProrationCalendar = ProrationCalendar.BILLING_10,
     monthly_due_day: int = 10,
 ) -> tuple[CalculatedFee, list[Installment]]:
     """Switch a student's payment plan strictly before the first due date (BR-01, V08)."""
