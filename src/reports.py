@@ -18,6 +18,7 @@ from decimal import Decimal
 from typing import Iterable
 
 from .late_fees import assess_installment, student_eligibility
+from .withdrawals import Clearance, settle_withdrawal
 from .payments import DueLine, Receipt, Settlement, ZERO
 
 
@@ -27,6 +28,7 @@ class Posting:
     day: date
     sequence: int
     settlement: Settlement
+    cancellation: bool = False
 
     @classmethod
     def payment(cls, receipt: Receipt, sequence: int):
@@ -51,15 +53,19 @@ class StudentLedger:
     transactions: Table
     advance_credit: Decimal
     outstanding: Decimal
+    clearance: Clearance | None = None
 
     def console(self) -> str:
         return (f"{self.student_id} as of {self.as_of}\n{self.balances.console()}\n"
                 f"{self.transactions.console()}\nAdvance credit {self.advance_credit}"
-                f" | Outstanding {self.outstanding}")
+                f" | Outstanding {self.outstanding}"
+                + (f"\nWithdrawal {self.clearance}" if self.clearance else ""))
 
 
 class Reports:
-    def __init__(self, as_of: date, demands: Iterable[DueLine], postings: Iterable[Posting]):
+    def __init__(self, as_of: date, demands: Iterable[DueLine], postings: Iterable[Posting], *, reversals=(), withdrawals=None):
+        self._reversals = reversals
+        self._withdrawals = withdrawals or {}
         self.as_of = as_of
         self._demands = defaultdict(dict)
         self._journal = defaultdict(list)
@@ -82,10 +88,11 @@ class Reports:
                 raise ValueError("Ambiguous journal sequence")
             seen.add(key)
             self._journal[entry.student_id].append(entry)
-        self._students = sorted(self._demands.keys() | self._journal.keys())
+        self._students = sorted(self._demands.keys() | self._journal.keys() | self._withdrawals.keys())
 
     def _snapshot(self, student_id):
         paid = defaultdict(lambda: ZERO)
+        cancelled = defaultdict(lambda: ZERO)
         principal_payment_day = {}
         transactions = []
         credit = ZERO
@@ -99,12 +106,15 @@ class Reports:
                 kind, reference, amount = "payment", payment.payment_id, payment.amount
             else:
                 kind, reference, amount = "credit application", "", ZERO
+            if entry.cancellation:
+                kind = "withdrawal adjustment"
             transactions.append((entry.day, kind, reference, "", "", amount, credit))
             for change in event.changes:
-                paid[change.installment_id, change.head] += change.applied
+                totals = cancelled if entry.cancellation else paid
+                totals[change.installment_id, change.head] += change.applied
                 if change.head != "late_fee":
                     principal_payment_day[change.installment_id] = entry.day
-                transactions.append((entry.day, "allocation", reference, change.installment_id,
+                transactions.append((entry.day, "tuition cancellation" if entry.cancellation else "allocation", reference, change.installment_id,
                                      change.head, change.applied, credit))
 
         groups = defaultdict(list)
@@ -115,11 +125,16 @@ class Reports:
             principal = ZERO
             for line in sorted(heads, key=lambda item: item.head):
                 applied = paid.pop((installment, line.head), ZERO)
-                remaining = line.outstanding - applied
+                charged = line.outstanding - cancelled[installment, line.head]
+                remaining = charged - applied
                 if remaining < ZERO:
                     raise ValueError("Allocations exceed original demand")
                 principal += remaining
-                balances.append((due, installment, line.head, line.outstanding, applied, remaining))
+                balances.append((due, installment, line.head, charged, applied, remaining))
+            if installment.startswith(("bounce/", "damages/")):
+                if principal:
+                    demands.append((student_id, installment, due, principal))
+                continue
             fee_paid = paid.pop((installment, "late_fee"), ZERO)
             result = assess_installment(student_id, installment, due, self.as_of, principal,
                                         late_fees_paid=fee_paid, principal_settled_on=(
@@ -131,10 +146,25 @@ class Reports:
                 demands.append((student_id, installment, due, principal + fee))
         if paid:
             raise ValueError("Allocation references a missing matured demand")
+        for payment, reversal in self._reversals:
+            if payment.student_id == student_id:
+                transactions.extend([
+                    (payment.payment_date, "original cheque", payment.payment_id, "", "", payment.amount, ""),
+                    (payment.payment_date, "reversal", reversal.event_id, "", payment.payment_id, -payment.amount, ""),
+                ])
+        transactions.sort(key=lambda row: row[0])
+        outstanding = sum((row[-1] for row in demands), ZERO)
+        clearance = None
+        if student_id in self._withdrawals:
+            request = self._withdrawals[student_id]
+            damage_rows = [row for row in balances if row[1].startswith("damages/")]
+            damage_due = sum((row[-1] for row in damage_rows), ZERO)
+            damage_paid = sum((row[4] for row in damage_rows), ZERO)
+            clearance = settle_withdrawal(request, outstanding - damage_due, damages_paid=damage_paid)
         ledger = StudentLedger(student_id, self.as_of,
                                Table(("due", "installment", "head", "charged", "paid", "outstanding"), tuple(balances)),
                                Table(("date", "event", "payment_id", "installment", "head", "amount", "closing_credit"),
-                                     tuple(transactions)), credit, sum((row[-1] for row in demands), ZERO))
+                                     tuple(transactions)), credit, outstanding, clearance)
         return ledger, demands, assessments
 
     def student_ledger(self, student_id: str) -> StudentLedger:
