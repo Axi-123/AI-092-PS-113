@@ -1,0 +1,8 @@
+student_id,name,grade,section,admission_date,sibling_group_id,category,prior_year_percentage,status,date_of_birth,withdrawal_date
+D001,Demo Child A1,9,A,2018-04-01,FAM1,,,ACTIVE,2011-05-01,
+D002,Demo Child A2,7,A,2019-04-01,FAM1,,,ACTIVE,2013-06-01,
+D003,Demo Child A3,5,B,2020-04-01,FAM1,STAFF_WARD,,ACTIVE,2015-07-01,
+D004,Demo Child B1,10,A,2017-04-01,FAM2,,,ACTIVE,2010-02-01,
+D005,Demo Child B2,6,A,2020-04-01,FAM2,MERIT,92.5,ACTIVE,2014-03-01,
+D006,Demo Child C1,4,B,2021-04-01,,EWS,,ACTIVE,2016-08-01,
+D007,Demo Child D1,3,A,2022-04-01,,,,ACTIVE,2017-09-01,

@@ -97,3 +97,70 @@ def test_invalid_amounts_are_rejected(bad):
     zero = Decimal("0")
     with pytest.raises(ValueError):
         calculate_fee(single(), bad, zero, zero, zero, zero)
+
+
+# ---- task 2: breakdown, boundary conversion, E01, end-to-end ---------------
+
+from src.concessions import concession_result, pct_to_rate  # noqa: E402
+from src.fees import calculate_annual_fee  # noqa: E402
+from src.models import ConcessionResult, FeeStructure  # noqa: E402
+
+
+def test_e01_staff_ward_third_sibling_breakdown():
+    registry = family(third={"categories": {Category.STAFF_WARD}})
+    profile = concession_profile(registry, "S3", AS_OF)
+    fee = calculate_fee(profile, *map(Decimal, ("100000", "20000", "0", "0", "0")))
+    assert (fee.category_pct, fee.sibling_pct, fee.combined_pct) == (50, 20, 60)
+    assert fee.cap_applied and fee.cap_pct == 60
+    assert fee.net_tuition == 40000 and fee.non_tuition_total == 20000
+
+
+def test_br03_merit_with_second_sibling_is_under_the_cap():
+    registry = StudentRegistry([make("S1", 2018), make("S2", 2019, categories={Category.MERIT},
+                                                       prior_year_percentage=Decimal("90"))])
+    profile = concession_profile(registry, "S2", AS_OF)
+    assert profile.tuition_discount_pct == 35 and not profile.cap_applied
+
+
+def test_br03_highest_category_wins_when_staff_ward_and_merit():
+    registry = StudentRegistry([make("S1", sibling_group_id=None,
+                                     categories={Category.STAFF_WARD, Category.MERIT},
+                                     prior_year_percentage=Decimal("95"))])
+    assert concession_profile(registry, "S1", AS_OF).applied_category is Category.STAFF_WARD
+
+
+def test_ews_head_reductions_are_per_head():
+    profile = concession_profile(StudentRegistry([make("S1", sibling_group_id=None,
+                                                       categories={Category.EWS})]), "S1", AS_OF)
+    fee = calculate_fee(profile, *map(Decimal, ("60000", "8000", "2000", "3000", "2000")))
+    assert fee.head_reductions == {"development": 4000, "lab": 1000, "activity": 1500, "exam": 1000}
+    assert profile.ews_standalone and profile.tuition_discount_pct == 100
+
+
+def test_rates_are_converted_to_fractions_exactly_once():
+    registry = family(third={"categories": {Category.STAFF_WARD}})
+    result = concession_result(registry, "S3", AS_OF)
+    assert (result.category_rate, result.sibling_rate, result.combined_rate) == (
+        Decimal("0.5"), Decimal("0.2"), Decimal("0.6"))
+    assert pct_to_rate(Decimal("10")) == Decimal("0.1")
+
+
+@pytest.mark.parametrize("bad", [Decimal("-1"), Decimal("101"), 10, 10.0, "10"])
+def test_pct_to_rate_rejects_non_percentage_input(bad):
+    with pytest.raises(ValueError):
+        pct_to_rate(bad)
+
+
+def test_rate_representation_mismatch_is_rejected_by_shared_contract():
+    with pytest.raises(ValueError, match="between 0 and 1"):
+        ConcessionResult("S3", category_rate=Decimal("50"), sibling_rate=Decimal("20"))
+
+
+def test_br12_end_to_end_staff_third_annual_100000_to_40000_to_38800():
+    registry = family(third={"categories": {Category.STAFF_WARD}})
+    card = FeeStructure("6", Decimal("100000"), Decimal("0"), Decimal("0"), Decimal("0"), Decimal("0"))
+    fee = calculate_annual_fee("S3", card, concession_result(registry, "S3", AS_OF), "ANNUAL")
+    assert fee.combined_rate == Decimal("0.60")
+    assert fee.net_tuition == 40000                       # concessions only
+    assert fee.plan_discount == 1200                      # 3% applied once, downstream
+    assert fee.net_tuition_after_plan_discount == 38800
