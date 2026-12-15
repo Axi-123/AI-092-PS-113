@@ -172,3 +172,5 @@ def financial_reports(demands, payments, as_of, *, bounces=(), withdrawals=()):
             terms.append(term)
         requests[student] = replace(request, terms=tuple(terms))
     return Reports(as_of, demands, journal, reversals=reversals, withdrawals=requests)
+
+from .demand_bundle import *  # Preserve Aveepsa's public integration API.
