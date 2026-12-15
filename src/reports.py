@@ -56,17 +56,24 @@ class StudentLedger:
     clearance: Clearance | None = None
 
     def console(self) -> str:
-        return (f"{self.student_id} as of {self.as_of}\n{self.balances.console()}\n"
-                f"{self.transactions.console()}\nAdvance credit {self.advance_credit}"
-                f" | Outstanding {self.outstanding}"
-                + (f"\nWithdrawal {self.clearance}" if self.clearance else ""))
+        lines = [f"{self.student_id} as of {self.as_of}", self.balances.console(),
+                 self.transactions.console(),
+                 f"Advance credit {self.advance_credit:.2f} | Outstanding {self.outstanding:.2f}"]
+        if self.clearance:
+            result = self.clearance
+            lines.append(f"TC {result.tc_status} | Tuition refund {result.tuition_refund:.2f} | "
+                         f"Cancelled tuition {result.cancelled_unpaid_tuition:.2f} | "
+                         f"Deposit releasable {result.releasable_deposit:.2f}")
+        return "\n".join(lines)
 
 
 class Reports:
-    def __init__(self, as_of: date, demands: Iterable[DueLine], postings: Iterable[Posting], *, reversals=(), withdrawals=None):
+    def __init__(self, as_of: date, demands: Iterable[DueLine], postings: Iterable[Posting], *, reversals=(), withdrawals=None, hostel_exits=None):
+        self._hostel_exits = hostel_exits or {}
         self._reversals = reversals
         self._withdrawals = withdrawals or {}
         self.as_of = as_of
+        self.deferred_revisions = Table(("revision", "requested", "rate", "academic_year"), ())
         self._demands = defaultdict(dict)
         self._journal = defaultdict(list)
         for line in demands:
@@ -80,9 +87,16 @@ class Reports:
                 raise ValueError("Demand must be a finite nonnegative Decimal")
             heads[key] = line
         seen = set()
+        payment_ids = set()
         for entry in postings:
             if entry.day > as_of:
                 continue
+            if isinstance(entry.settlement, Receipt):
+                payment = entry.settlement.payment
+                payment.validate()
+                if payment.payment_id in payment_ids:
+                    raise ValueError("Duplicate journal payment")
+                payment_ids.add(payment.payment_id)
             key = (entry.student_id, entry.day, entry.sequence)
             if key in seen:
                 raise ValueError("Ambiguous journal sequence")
@@ -131,7 +145,7 @@ class Reports:
                     raise ValueError("Allocations exceed original demand")
                 principal += remaining
                 balances.append((due, installment, line.head, charged, applied, remaining))
-            if installment.startswith(("bounce/", "damages/")):
+            if installment.startswith(("bounce/", "damages/")) or all(h.head in ("hostel_deposit", "hostel_recovery", "admission_fee") for h in heads):
                 if principal:
                     demands.append((student_id, installment, due, principal))
                 continue
@@ -152,6 +166,12 @@ class Reports:
                     (payment.payment_date, "original cheque", payment.payment_id, "", "", payment.amount, ""),
                     (payment.payment_date, "reversal", reversal.event_id, "", payment.payment_id, -payment.amount, ""),
                 ])
+        exit_record = self._hostel_exits.get(student_id)
+        if exit_record and exit_record.withdrawal_date <= self.as_of:
+            held = sum((row[4] for row in balances if row[2] == "hostel_deposit"), ZERO)
+            refundable = max(ZERO, held - exit_record.damages_deducted)
+            transactions.append((exit_record.withdrawal_date, "hostel refund due", "", "",
+                                 "hostel_deposit", refundable, ""))
         transactions.sort(key=lambda row: row[0])
         outstanding = sum((row[-1] for row in demands), ZERO)
         clearance = None

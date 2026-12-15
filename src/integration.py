@@ -1,4 +1,4 @@
-"""Week 2 adapters for original full-year schedules and dated payment replay."""
+"""Integration adapters for original full-year schedules and dated payment replay."""
 
 from collections import defaultdict
 from dataclasses import dataclass, replace
@@ -9,10 +9,15 @@ from typing import Iterable
 from .addons import attach_addons_to_schedule
 from .cheque_bounce import BOUNCE_CHARGE, effective_payments
 from .withdrawals import settle_withdrawal
-from .concessions import HUNDRED, concession_profile
+from .concessions import concession_result
+from .demand_bundle import (
+    StudentDemandBundle, build_student_demand_bundle, FeeRevisionEvent, FeeRevisionResult,
+    RerankAdjustmentResult, TermTuitionRefundEstimate, apply_fee_revision,
+    apply_sibling_rerank_adjustment, calculate_refundable_term_tuition,
+)
 from .fees import calculate_annual_fee, get_fee_card
 from .installments import generate_installment_schedule
-from .models import ConcessionResult, Installment, InstallmentStatus
+from .models import Installment, InstallmentStatus
 from .payments import BalanceChange, Group, Payment, PaymentLedger, Settlement, ZERO
 from .reports import Posting, Reports
 
@@ -21,15 +26,8 @@ def enrolled_schedule(registry, student_id, fee_cards, plan, assessment_date,
                       academic_year, addon_charges=()):
     """Build a full-year schedule from the active enrollment and its grade card."""
     student = registry.get(student_id)
-    profile = concession_profile(registry, student_id, assessment_date)
+    concession = concession_result(registry, student_id, assessment_date)
     card = get_fee_card(fee_cards, student.grade)
-    concession = ConcessionResult(student_id, profile.category_pct / HUNDRED,
-                                  profile.sibling_pct / HUNDRED,
-                                  profile.tuition_discount_pct / HUNDRED)
-    if profile.other_heads_discount_pct:
-        payable = 1 - profile.other_heads_discount_pct / HUNDRED
-        card = replace(card, **{head: getattr(card, head) * payable
-                                for head in ("development", "lab", "activity", "exam")})
     fee = calculate_annual_fee(student_id, card, concession, plan)
     schedule = generate_installment_schedule(fee, academic_year=academic_year)
     return fee, attach_addons_to_schedule(schedule, addon_charges)
@@ -76,7 +74,7 @@ def integrated_reports(schedule: Iterable[Installment], payments: Iterable[Payme
     return financial_reports(demands, payments, as_of, **events)
 
 
-def financial_reports(demands, payments, as_of, *, bounces=(), withdrawals=()):
+def financial_reports(demands, payments, as_of, *, bounces=(), withdrawals=(), hostel_exits=None):
     """Replay itemized original demand lines. Optional term_start identifies tuition
     attributable to an unstarted term. Use the schedule effective at the cutoff."""
     if type(as_of) is not date:
@@ -94,10 +92,22 @@ def financial_reports(demands, payments, as_of, *, bounces=(), withdrawals=()):
     cancellations = defaultdict(list)
     lines = []
     groups = {}
+    dates = {}
+    seen = set()
     maturities = defaultdict(set)
     for line in demands:
         if type(line.due_date) is not date or line.group not in ("tuition", "other", "addon"):
             raise ValueError("Invalid original demand")
+        identity = (line.student_id, line.installment_id)
+        if not all(isinstance(x, str) and x.strip() for x in (*identity, line.head)):
+            raise ValueError("Missing demand identifier")
+        if dates.setdefault(identity, line.due_date) != line.due_date:
+            raise ValueError("Conflicting installment dates")
+        if (*identity, line.head) in seen or line.head == "late_fee":
+            raise ValueError("Duplicate or reserved demand head")
+        seen.add((*identity, line.head))
+        if not isinstance(line.outstanding, Decimal) or not line.outstanding.is_finite() or line.outstanding < ZERO:
+            raise ValueError("Invalid original amount")
         if line.installment_id.startswith(("bounce/", "damages/")):
             raise ValueError("Reserved installment ID")
         request = requests.get(line.student_id)
@@ -171,6 +181,4 @@ def financial_reports(demands, payments, as_of, *, bounces=(), withdrawals=()):
                 term = replace(term, paid=amount)
             terms.append(term)
         requests[student] = replace(request, terms=tuple(terms))
-    return Reports(as_of, demands, journal, reversals=reversals, withdrawals=requests)
-
-from .demand_bundle import *  # Preserve Aveepsa's public integration API.
+    return Reports(as_of, demands, journal, reversals=reversals, withdrawals=requests, hostel_exits=hostel_exits)

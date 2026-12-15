@@ -55,6 +55,8 @@ class FeeRevisionEvent:
     academic_year: int = 2026
 
     def __post_init__(self) -> None:
+        if type(self.board_approved) is not bool:
+            raise ValueError("board_approved requires a boolean")
         if not self.revision_id.strip():
             raise ValueError("FeeRevisionEvent.revision_id cannot be empty.")
         object.__setattr__(
@@ -330,7 +332,8 @@ def calculate_refundable_term_tuition(
     """Compute refundable tuition for qualifying unstarted terms (BR-09, E07 handoff to Axilia).
 
     - Full unstarted term qualifies only when `(term.due_date - notice_date).days >= min_notice_days`.
-    - Last term never qualifies for refund when `exclude_last_term=True` (BR-09).
+    - This legacy estimate excludes the final installment when `exclude_last_term=True` (BR-09).
+    - Use withdrawals.settle_withdrawal with effective dates for actual BR-09 clearance.
     - Non-tuition heads (`other_heads_due`) are strictly non-refundable.
     """
     if not schedule:

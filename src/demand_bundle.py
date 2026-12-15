@@ -126,10 +126,10 @@ def build_student_demand_bundle(
     )
 
     student_transport_events = [
-        ev for ev in addon_events if ev.student_id == student.student_id and ev.addon_type == "TRANSPORT"
+        ev for ev in addon_events if ev.effective_date <= as_of and ev.student_id == student.student_id and ev.addon_type == "TRANSPORT"
     ]
     student_hostel_events = [
-        ev for ev in addon_events if ev.student_id == student.student_id and ev.addon_type == "HOSTEL"
+        ev for ev in addon_events if ev.effective_date <= as_of and ev.student_id == student.student_id and ev.addon_type == "HOSTEL"
     ]
 
     transport_bookings: list[TransportBooking] = (
@@ -163,7 +163,9 @@ def build_student_demand_bundle(
 
     applied_revs: frozenset[str] = frozenset()
     final_schedule = schedule_with_addons
-    for rev in revision_events:
+    for rev in sorted(revision_events, key=lambda r: r.effective_date):
+        if rev.effective_date > as_of:
+            continue
         rev_res: FeeRevisionResult = apply_fee_revision(
             final_schedule,
             rev,

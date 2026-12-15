@@ -1,0 +1,18 @@
+{
+  "academic_year": 2026,
+  "students": "students_synthetic_demo.csv",
+  "fees": "fee_cards.csv",
+  "transport": "transport_rates.csv",
+  "plans": {"D001":"ANNUAL","D002":"TERM","D003":"MONTHLY","D004":"TERM","D005":"TERM","D006":"ANNUAL","D007":"MONTHLY"},
+  "events": [
+    {"date":"2026-04-01","id":"H1","student":"D001","type":"addon","service":"HOSTEL","action":"ACTIVATE","room":"SHARED"},
+    {"date":"2026-04-01","id":"P1","student":"D001","type":"payment","amount":"9000","method":"CASH"},
+    {"date":"2026-04-10","id":"P2","student":"D001","type":"payment","amount":"150000","method":"ONLINE"},
+    {"date":"2026-04-15","id":"T1","student":"D002","type":"addon","service":"TRANSPORT","action":"ACTIVATE","zone":"B"},
+    {"date":"2026-04-17","id":"P3","student":"D003","type":"payment","amount":"4040","method":"CASH"},
+    {"date":"2026-04-10","id":"P4","student":"D006","type":"payment","amount":"9000","method":"CHEQUE"},
+    {"date":"2026-05-25","id":"B1","type":"bounce","payment":"P4"},
+    {"date":"2026-07-31","id":"W1","type":"withdraw","student":"D001","notice":"2026-07-11","terms":["2026-04-10","2026-08-10","2026-12-10"],"annual_shares":["27936","20952","20952"],"damages":"1000"},
+    {"date":"2026-08-15","type":"revision","id":"R1","rate":"0.08","target":"TUITION_ONLY","board_approved":false}
+  ]
+}

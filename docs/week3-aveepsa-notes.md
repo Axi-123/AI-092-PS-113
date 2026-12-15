@@ -1,19 +1,19 @@
 # Week 3 Module Notes — Fees, Installments, Add-ons & Fee Revisions (PS-113)
 
 - **Owner:** Aveepsa Hatua (Register No. 2462319, Section 6BTCSDS, Team AI-092)
-- **Repository:** `https://github.com/Axi-123/AI-092-PS-113` (local standalone folder `c:\Users\Dell\Desktop\Week2`; no `.git` repository present locally)
+- **Repository:** `https://github.com/Axi-123/AI-092-PS-113` (local standalone folder `Week2`; no `.git` repository present locally)
 - **Scope:** Week 3 Tasks 1–4 (`BR-01`, `BR-04`, `BR-05`, `BR-08`, `BR-11`, `BR-12`), mandatory edge cases (`E02`, `E06`, `E08`), and cross-module adjustment hooks (`E04` sibling rerank, `E07` refundable term tuition).
 
 ---
 
 ## 1. Week 3 Deliverables
 
-- [src/fees.py](file:///c:/Users/Dell/Desktop/Week2/src/fees.py) — Task 1 & Task 3: fee-card CSV validation (duplicate grade, missing columns, negative heads), `BR-12` concession-then-plan precedence, and `BR-08` mid-year admissions with strict out-of-year bounds (`allow_prior_year_as_full=False` default) and `ACADEMIC_YEAR_12` / `BILLING_10` calendars.
-- [src/installments.py](file:///c:/Users/Dell/Desktop/Week2/src/installments.py) — Task 1: `ANNUAL`, `TERM` (40/30/30 on `10 Apr`, `10 Aug`, `10 Dec`), and `MONTHLY` (10 equal installments `Apr–Jan`, January absorbs exact residue), plus `change_payment_plan` boundary enforcement (`as_of_date < first_due_date`).
-- [src/addons.py](file:///c:/Users/Dell/Desktop/Week2/src/addons.py) — Task 2: effective-dated `AddOnEvent` lifecycle processing (`ACTIVATE`, `CHANGE_ROUTE`, `CHANGE_ROOM`, `REMOVE`) via `process_transport_events` and `process_hostel_events`, duplicate/overlap booking rejection, unauthorized retroactive change guardrails, one-time hostel security deposit tracking across room switches, and withdrawal settlement less damages.
-- [src/fee_revisions.py](file:///c:/Users/Dell/Desktop/Week2/src/fee_revisions.py) — Task 4: `BR-11` `FeeRevisionEvent` + `apply_fee_revision` (<=10% future unpaid installments only; >10% requires `board_approved=True` and schedules `academic_year + 1`; duplicate `revision_id` and pre-paid protection), `apply_sibling_rerank_adjustment` (`BR-02` / `E04`), and `calculate_refundable_term_tuition` (`BR-09` / `E07`).
-- [src/integration.py](file:///c:/Users/Dell/Desktop/Week2/src/integration.py) — Deterministic pipeline facade (`build_student_demand_bundle`) returning `StudentDemandBundle` for Axilia's downstream payment, late-fee, withdrawal, and reporting modules.
-- [examples/demo_week3.py](file:///c:/Users/Dell/Desktop/Week2/examples/demo_week3.py) — Deterministic synthetic fixture demonstration covering dated add-on events, `BR-11` 5% revision, `E04` rerank, and `E07` 30-day term refund input.
+- [src/fees.py](../src/fees.py) — Task 1 & Task 3: fee-card CSV validation (duplicate grade, missing columns, negative heads), `BR-12` concession-then-plan precedence, and `BR-08` mid-year admissions with strict out-of-year bounds (`allow_prior_year_as_full=False` default) and `ACADEMIC_YEAR_12` / `BILLING_10` calendars.
+- [src/installments.py](../src/installments.py) — Task 1: `ANNUAL`, `TERM` (40/30/30 on `10 Apr`, `10 Aug`, `10 Dec`), and `MONTHLY` (10 equal installments `Apr–Jan`, January absorbs exact residue), plus `change_payment_plan` boundary enforcement (`as_of_date < first_due_date`).
+- [src/addons.py](../src/addons.py) — Task 2: effective-dated `AddOnEvent` lifecycle processing (`ACTIVATE`, `CHANGE_ROUTE`, `CHANGE_ROOM`, `REMOVE`) via `process_transport_events` and `process_hostel_events`, duplicate/overlap booking rejection, unauthorized retroactive change guardrails, one-time hostel security deposit tracking across room switches, and withdrawal settlement less damages.
+- [src/fee_revisions.py](../src/fee_revisions.py) — Task 4: `BR-11` `FeeRevisionEvent` + `apply_fee_revision` (<=10% future unpaid installments only; >10% requires `board_approved=True` and schedules `academic_year + 1`; duplicate `revision_id` and pre-paid protection), `apply_sibling_rerank_adjustment` (`BR-02` / `E04`), and `calculate_refundable_term_tuition` (`BR-09` / `E07`).
+- [src/integration.py](../src/integration.py) — Deterministic pipeline facade (`build_student_demand_bundle`) returning `StudentDemandBundle` for Axilia's downstream payment, late-fee, withdrawal, and reporting modules.
+- [examples/demo_week3.py](../examples/demo_week3.py) — Deterministic synthetic fixture demonstration covering dated add-on events, `BR-11` 5% revision, `E04` rerank, and `E07` 30-day term refund input.
 
 ---
 
@@ -56,7 +56,7 @@
 - **Command executed:** `python -m pytest -q` (and `python -m pytest -v`)
 - **Observed result:** **29 passed** across `tests/test_fees.py`, `tests/test_installments.py`, `tests/test_addons.py`, and `tests/test_fee_revisions.py`.
 - **Demo run:** `python -m examples.demo_week3` produced deterministic output for `STU-W3-01` (`TRM-01: 36800.00`, `TRM-02: 34200.00`, `TRM-03: 29310.00`), `E04` rerank delta `INR 990.00`, and `E07` refundable tuition `INR 16200.00`.
-- **Aligned Week 1 Docs:** Verified against [docs/business-rules.md](file:///c:/Users/Dell/Desktop/Week2/docs/business-rules.md), [docs/week1-design.md](file:///c:/Users/Dell/Desktop/Week2/docs/week1-design.md), and [docs/module-ownership.md](file:///c:/Users/Dell/Desktop/Week2/docs/module-ownership.md) (including 10-month `BILLING_10` mid-year denominator and `BR-03` EWS `other_heads_rate` support).
+- **Aligned Week 1 Docs:** Verified against [docs/business-rules.md](business-rules.md), [docs/week1-design.md](week1-design.md), and [docs/module-ownership.md](module-ownership.md) (including 10-month `BILLING_10` mid-year denominator and `BR-03` EWS `other_heads_rate` support).
 - **Unresolved Blockers (not present in this local folder):**
-  1. Official sample dataset files from the assignment email thread (12 grades, 60 students in 8 sibling groups, 30 add-on events, 350 payments with 6 bounces, 35 expected ledgers) are not in `c:\Users\Dell\Desktop\Week2`, so official ledger comparison could not be run here. All CSV/test inputs in `data/`, `examples/`, and `tests/` are synthetic fixtures.
+  1. Official sample dataset files from the assignment email thread (12 grades, 60 students in 8 sibling groups, 30 add-on events, 350 payments with 6 bounces, 35 expected ledgers) are not in `Week2`, so official ledger comparison could not be run here. All CSV/test inputs in `data/`, `examples/`, and `tests/` are synthetic fixtures.
   2. Git repository (`.git`, PR #4) and teammate Python modules (`students.py`, `concessions.py`, `payments.py`, `late_fees.py`, `withdrawals.py`, `reports.py`) are not present in this local folder, so cross-repo commit hash and teammate runtime integration remain to be executed inside the cloned Git repository.

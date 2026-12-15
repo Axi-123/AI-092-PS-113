@@ -30,7 +30,7 @@ def effective_payments(payments, bounces, as_of):
             raise ValueError("Expected cheque notification date")
         if event.notified_on > as_of:
             continue
-        if not event.event_id.strip() or event.event_id in seen:
+        if not isinstance(event.event_id, str) or not event.event_id.strip() or event.event_id in seen:
             raise ValueError("Invalid or duplicate event ID")
         payment = originals.get(event.payment_id)
         if payment is None or payment.method != "CHEQUE":
