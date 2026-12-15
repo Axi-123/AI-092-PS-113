@@ -24,6 +24,17 @@ class Payment:
     student_id: str
     payment_date: date
     amount: Decimal
+    method: str = "UNSPECIFIED"
+
+    def validate(self):
+        if not all(isinstance(v, str) and v.strip() for v in (self.payment_id, self.student_id)):
+            raise ValueError("Payment and student IDs are required")
+        if type(self.payment_date) is not date:
+            raise ValueError("Expected payment date")
+        if self.method not in ("UNSPECIFIED", "CASH", "ONLINE", "CHEQUE"):
+            raise ValueError("Unknown payment method")
+        if not isinstance(self.amount, Decimal) or not self.amount.is_finite() or self.amount <= ZERO:
+            raise ValueError("Payment must be a finite positive Decimal")
 
 
 @dataclass(frozen=True)
@@ -54,15 +65,11 @@ class PaymentLedger:
         self._credits: dict[str, Decimal] = {}
 
     def record(self, payment: Payment, lines: Iterable[DueLine]) -> Receipt:
-        if not payment.payment_id.strip() or not payment.student_id.strip():
-            raise ValueError("Payment and student IDs are required")
+        payment.validate()
         if payment.payment_id in self._receipts:
             raise ValueError("Duplicate payment ID")
-        amount = payment.amount
-        if not isinstance(amount, Decimal) or not amount.is_finite() or amount <= ZERO:
-            raise ValueError("Payment must be a finite positive Decimal")
         opening = self._credits.get(payment.student_id, ZERO)
-        result = self._allocate(payment.student_id, payment.payment_date, opening + amount, lines)
+        result = self._allocate(payment.student_id, payment.payment_date, opening + payment.amount, lines)
         receipt = Receipt(result.changes, result.advance_credit, payment, opening)
         self._receipts[payment.payment_id] = receipt
         self._credits[payment.student_id] = receipt.advance_credit
