@@ -102,6 +102,23 @@ def test_val_header_problems(tmp_path):
         load_students_csv(write(tmp_path), GRADES)
 
 
+def test_val_duplicate_column_header_is_rejected(tmp_path):
+    path = write(tmp_path, "S1,Asha,9,A,2020-04-01,G1,,,ACTIVE,1\n", header=HEADER.strip() + ",grade\n")
+    with pytest.raises(ValidationError, match="duplicate column.*grade"):
+        load_students_csv(path, GRADES)
+
+
+def test_val_duplicate_column_after_trimming_is_rejected(tmp_path):
+    path = write(tmp_path, "S1,Asha,9,A,2020-04-01,G1,,,ACTIVE,1\n", header=HEADER.strip() + ", grade\n")
+    with pytest.raises(ValidationError, match="duplicate column"):
+        load_students_csv(path, GRADES)
+
+
+def test_val_row_with_extra_values_is_rejected(tmp_path):
+    with pytest.raises(ValidationError, match="line 2: more values than header"):
+        load_students_csv(write(tmp_path, GOOD.strip() + ",oops\n"), GRADES)
+
+
 def test_val_independent_families_do_not_share_rank(tmp_path):
     path = write(tmp_path, "A1,A,6,A,2018-04-01,F1,,,ACTIVE\n", "A2,A,6,A,2019-04-01,F1,,,ACTIVE\n",
                  "B1,B,6,A,2020-04-01,F2,,,ACTIVE\n", "N1,N,6,A,2020-04-01,,,,ACTIVE\n")
