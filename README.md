@@ -42,11 +42,13 @@ Every event has a unique id, type and date. File order breaks equal-date ties wi
 | revision | rate as a fraction such as "0.08", target TUITION_ONLY or TUITION_AND_OTHER, boolean board_approved. Applies across the supplied school schedule. Approved increases above 10% appear in the deferred schedule. |
 | withdraw | student, notice, ordered terms array, optional damages and annual_shares for annual plans. The event date is the effective withdrawal date. |
 
-The runner expects one academic year's inputs. A withdrawal closes active services. Record damages once. The ledger reports refund eligibility separately from advance credit. Term starts determine notice eligibility. Charges use the service period covered by each installment. See the decision log in the final report for assumptions requiring confirmation.
+The runner expects one academic year's inputs. A withdrawal closes active services. Record damages once. The ledger reports refund eligibility separately from advance credit. Term starts determine notice eligibility. Charges use the service period covered by each installment. See the [current decision log](docs/financial-assumptions.md) for five provisional policies and their effect on reported balances.
+
+Fee and transport CSVs require distinct, nonblank column names after trimming spaces and ignoring case. Each data row must match the header width. Quote amounts containing grouping commas in CSV files. The JSON event file requires ungrouped amounts.
 
 ## Verification and project structure
 
-The final run used Python 3.11. All 183 tests passed, including 20 file-driven tests. Run `python -m pytest tests/test_final_workflow.py -q` for that group. Test counts describe exercised cases, not measured code coverage.
+The latest Python 3.11 run passed all 197 tests. The design PDF records the earlier 183-test baseline. Three student CSV checks and eleven rate card checks have since been added. Run `python -m pytest tests/test_final_workflow.py -q` for the 20 workflow cases and `python -m pytest tests/test_rate_csv.py -q` for rate card imports. Test counts describe exercised cases, not measured code coverage.
 
 The demonstration uses synthetic students and events. The repository has twelve grade rates and three transport zones. Their provenance and the official expected ledgers require confirmation. To compare official records, use a private copy of the data, map its headers to the documented fields, replace the paths and events, then run each supplied cutoff and compare IDs, dates, heads, allocations, credit, balances and status to the expected output. Official comparison is pending.
 

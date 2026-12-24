@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-import csv
 from decimal import Decimal
 from enum import Enum
 from pathlib import Path
 from typing import Any, Mapping, Optional, Union
 
+from src.rate_csv import rate_rows
 from src.models import (
     CalculatedFee,
     ConcessionResult,
@@ -54,22 +54,7 @@ def load_fee_cards_csv(csv_path: Union[str, Path]) -> dict[str, FeeStructure]:
     fee_cards: dict[str, FeeStructure] = {}
 
     with path.open("r", encoding="utf-8-sig", newline="") as handle:
-        reader = csv.DictReader(handle)
-        if reader.fieldnames is None:
-            raise ValueError(f"Fee-card CSV is empty: {path}")
-        normalized_headers = {col.strip().lower() for col in reader.fieldnames if col}
-        missing = required_cols - normalized_headers
-        if missing:
-            raise ValueError(
-                f"Fee-card CSV {path} missing required columns: {sorted(missing)}"
-            )
-
-        for row_num, raw_row in enumerate(reader, start=2):
-            row = {
-                k.strip().lower(): (v.strip() if v is not None else "")
-                for k, v in raw_row.items()
-                if k is not None
-            }
+        for row_num, row in rate_rows(handle, path, required_cols):
             grade = row.get("grade", "")
             if not grade:
                 raise ValueError(f"Blank grade in fee-card CSV {path} at row {row_num}.")

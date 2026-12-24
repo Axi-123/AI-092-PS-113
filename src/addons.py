@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import csv
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from decimal import Decimal
@@ -11,6 +10,7 @@ from pathlib import Path
 from typing import Any, Mapping, Optional, Sequence, Union
 
 from src.installments import billing_months_for_year
+from src.rate_csv import rate_rows
 from src.models import (
     AddOnCharge,
     ConcessionResult,
@@ -202,23 +202,7 @@ def load_transport_rates_csv(csv_path: Union[str, Path]) -> dict[str, Decimal]:
 
     rates: dict[str, Decimal] = {}
     with path.open("r", encoding="utf-8-sig", newline="") as handle:
-        reader = csv.DictReader(handle)
-        if reader.fieldnames is None:
-            raise ValueError(f"Transport rate CSV is empty: {path}")
-        headers = {col.strip().lower() for col in reader.fieldnames if col}
-        required = {"zone", "monthly_rate"}
-        missing = required - headers
-        if missing:
-            raise ValueError(
-                f"Transport rate CSV {path} missing required columns: {sorted(missing)}"
-            )
-
-        for row_num, raw_row in enumerate(reader, start=2):
-            row = {
-                k.strip().lower(): (v.strip() if v is not None else "")
-                for k, v in raw_row.items()
-                if k is not None
-            }
+        for row_num, row in rate_rows(handle, path, {"zone", "monthly_rate"}):
             zone = row.get("zone", "").upper()
             if not zone:
                 raise ValueError(f"Blank zone in transport CSV {path} at row {row_num}.")
