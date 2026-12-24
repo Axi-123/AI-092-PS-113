@@ -167,6 +167,7 @@ def concession_result(registry, student_id, as_of_date):
         category_rate=pct_to_rate(profile.category_pct),
         sibling_rate=pct_to_rate(profile.sibling_pct),
         combined_rate=pct_to_rate(profile.tuition_discount_pct),
+        other_heads_rate=pct_to_rate(profile.other_heads_discount_pct),
     )
 
 

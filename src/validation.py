@@ -163,10 +163,18 @@ def load_students_csv(path, known_grades, known_group_ids=None):
         missing = [c for c in REQUIRED_COLUMNS if c not in header]
         if missing:
             raise ValidationError(f"missing column(s): {', '.join(missing)}; found: {', '.join(header)}")
+        repeated = sorted({c for c in header if header.count(c) > 1})
+        if repeated:
+            raise ValidationError(f"duplicate column(s): {', '.join(repeated)}; "
+                                  "each column may appear only once")
         unknown = [c for c in header if c not in REQUIRED_COLUMNS + OPTIONAL_COLUMNS]
         if unknown:
             raise ValidationError(f"unexpected column(s): {', '.join(unknown)}")
-        rows = [{(k or "").strip(): v for k, v in r.items()} for r in reader]
+        raw_rows = list(reader)
+    extra = [n for n, r in enumerate(raw_rows, start=2) if None in r]
+    if extra:  # more cells than header columns: would otherwise be dropped silently
+        raise ValidationError([f"line {n}: more values than header columns" for n in extra])
+    rows = [{k.strip(): v for k, v in r.items()} for r in raw_rows]
 
     problems, students, seen = [], [], {}
     for line, row in enumerate(rows, start=2):  # line 1 is the header

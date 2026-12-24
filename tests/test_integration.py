@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from src.addons import book_transport, calculate_addon_schedule_charges
+from src.addons import RemovalProrationPolicy, book_transport, calculate_addon_schedule_charges
 from src.fees import load_fee_cards_csv
 from src.integration import enrolled_schedule, integrated_reports
 from src.payments import Payment
@@ -23,7 +23,7 @@ def family(category):
 
 
 def test_capped_concession_annual_discount_transport_and_late_payment():
-    booking = book_transport("2", "B", date(2026, 4, 1), end_date=APRIL)
+    booking = book_transport("2", "B", date(2026, 4, 1), end_date=APRIL, removal_policy=RemovalProrationPolicy.FULL_MONTH_ON_ACTIVE)
     charges = calculate_addon_schedule_charges(academic_year=2026, transport_booking=booking)
     fee, schedule = enrolled_schedule(family(Category.STAFF_WARD), "2", CARDS, "ANNUAL",
                                       APRIL, 2026, charges)

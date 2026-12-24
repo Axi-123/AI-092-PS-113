@@ -1,4 +1,4 @@
-"""Unit and acceptance tests for src/installments.py (V02, V03, V08, BR-01)."""
+"""Unit and acceptance tests for src/installments.py (BR-01, V02, V03, V08, E08)."""
 
 from __future__ import annotations
 
@@ -28,12 +28,11 @@ def _sample_card() -> FeeStructure:
     )
 
 
-def test_v02_term_40_30_30_and_due_dates() -> None:
-    """V02: TERM creates 3 installments (40/30/30) on 10 Apr, 10 Aug, 10 Dec."""
+def test_v02_br01_term_40_30_30_and_due_dates() -> None:
+    """V02 / BR-01: TERM creates 3 installments (40/30/30) on 10 Apr, 10 Aug, 10 Dec."""
     card = _sample_card()
     concession = ConcessionResult(student_id="STU-V02", combined_rate=Decimal("0.20"))
     calc = annual_fee_breakdown("STU-V02", card, concession, PlanType.TERM)
-    # net_tuition = 48,000.00, non_tuition = 20,000.00, annual_total = 68,000.00
     schedule = generate_installment_schedule(calc, PlanType.TERM, academic_year=2026)
 
     assert len(schedule) == 3
@@ -42,8 +41,6 @@ def test_v02_term_40_30_30_and_due_dates() -> None:
         date(2026, 8, 10),
         date(2026, 12, 10),
     ]
-
-    # 40% / 30% / 30% of tuition (48,000) and other heads (20,000)
     assert [inst.tuition_due for inst in schedule] == [
         Decimal("19200.00"),
         Decimal("14400.00"),
@@ -62,8 +59,32 @@ def test_v02_term_40_30_30_and_due_dates() -> None:
     assert sum(inst.total_due for inst in schedule) == calc.annual_total
 
 
-def test_v03_monthly_not_divisible_by_10_january_absorbs_residue() -> None:
-    """V03: MONTHLY produces 10 installments Apr-Jan; Apr-Dec equal, Jan absorbs residue."""
+def test_br01_week3_task1_net_40000_other_10000_term_20000_15000_15000() -> None:
+    """Week 3 Task 1 check: net tuition 40000 + other 10000 -> TERM 20000/15000/15000."""
+    card = FeeStructure(
+        grade="T1",
+        tuition="50000.00",
+        development="5000.00",
+        lab="2000.00",
+        activity="1500.00",
+        exam="1500.00",
+    )
+    concession = ConcessionResult(student_id="STU-T1", combined_rate=Decimal("0.20"))
+    calc = annual_fee_breakdown("STU-T1", card, concession, PlanType.TERM)
+    schedule = generate_installment_schedule(calc, PlanType.TERM, academic_year=2026)
+
+    assert [inst.total_due for inst in schedule] == [
+        Decimal("20000.00"),
+        Decimal("15000.00"),
+        Decimal("15000.00"),
+    ]
+    assert schedule[0].billing_months == ((2026, 4), (2026, 5), (2026, 6), (2026, 7))
+    assert schedule[1].billing_months == ((2026, 8), (2026, 9), (2026, 10), (2026, 11))
+    assert schedule[2].billing_months == ((2026, 12), (2027, 1))
+
+
+def test_v03_e08_br01_monthly_not_divisible_by_10_january_absorbs_residue() -> None:
+    """V03 / E08 / BR-01: Apr-Dec equal; January absorbs exact residue."""
     card = FeeStructure(
         grade="X",
         tuition="33333.33",
@@ -83,31 +104,27 @@ def test_v03_monthly_not_divisible_by_10_january_absorbs_residue() -> None:
     apr_to_dec = schedule[:9]
     jan = schedule[9]
 
-    # All Apr-Dec installments are strictly identical
     assert len({inst.tuition_due for inst in apr_to_dec}) == 1
     assert len({inst.other_heads_due for inst in apr_to_dec}) == 1
     assert len({inst.total_due for inst in apr_to_dec}) == 1
 
     assert apr_to_dec[0].tuition_due == Decimal("3333.33")
     assert jan.tuition_due == Decimal("3333.36")
-
     assert apr_to_dec[0].other_heads_due == Decimal("1000.01")
     assert jan.other_heads_due == Decimal("999.98")
 
-    # Exact sums preserved without float drift
     assert sum(i.tuition_due for i in schedule) == Decimal("33333.33")
     assert sum(i.other_heads_due for i in schedule) == Decimal("10000.07")
     assert sum(i.total_due for i in schedule) == calc.annual_total
 
 
-def test_v08_plan_change_before_vs_on_or_after_first_due_date() -> None:
-    """V08: Plan change is allowed before 10 Apr and rejected on/after 10 Apr."""
+def test_v08_br01_plan_change_before_vs_on_or_after_first_due_date() -> None:
+    """V08 / BR-01: Plan change allowed before 10 Apr; rejected on/after 10 Apr."""
     card = _sample_card()
     concession = ConcessionResult(student_id="STU-V08", combined_rate=Decimal("0.10"))
     term_fee = annual_fee_breakdown("STU-V08", card, concession, PlanType.TERM)
     term_schedule = generate_installment_schedule(term_fee, PlanType.TERM, academic_year=2026)
 
-    # On first due date (2026-04-10) -> rejected
     with pytest.raises(PlanChangeError, match="not before the first due date"):
         change_payment_plan(
             "STU-V08",
@@ -119,7 +136,6 @@ def test_v08_plan_change_before_vs_on_or_after_first_due_date() -> None:
             academic_year=2026,
         )
 
-    # After first due date (2026-04-11) -> rejected
     with pytest.raises(PlanChangeError, match="not before the first due date"):
         change_payment_plan(
             "STU-V08",
@@ -131,7 +147,6 @@ def test_v08_plan_change_before_vs_on_or_after_first_due_date() -> None:
             academic_year=2026,
         )
 
-    # Strictly before first due date (2026-04-09) -> allowed, applies 3% ANNUAL discount
     new_fee, new_schedule = change_payment_plan(
         "STU-V08",
         card,
@@ -158,7 +173,6 @@ def test_midyear_monthly_schedule_reconciles_to_annual_total() -> None:
         academic_year=2026,
     )
     schedule = generate_installment_schedule(mid_fee, academic_year=2026)
-    # Aug..Jan = 6 billing installments
     assert len(schedule) == 6
     assert schedule[0].due_date == date(2026, 8, 10)
     assert schedule[-1].due_date == date(2027, 1, 10)

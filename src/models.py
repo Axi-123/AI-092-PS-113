@@ -183,9 +183,10 @@ class FeeStructure:
 
 @dataclass(frozen=True)
 class ConcessionResult:
-    """Input contract accepted from Ashwin's concession module (BR-12).
+    """Input contract accepted from Ashwin's concession module (BR-02, BR-03, BR-12).
 
     Rates are expressed as Decimal fractions in [0, 1], e.g. Decimal("0.20") for 20%.
+    `other_heads_rate` supports EWS 50% discount on non-tuition standard heads (BR-03).
     """
 
     student_id: str
@@ -193,16 +194,20 @@ class ConcessionResult:
     sibling_rate: Decimal = ZERO
     combined_rate: Optional[Decimal] = None
     net_tuition: Optional[Decimal] = None
+    other_heads_rate: Decimal = ZERO
 
     def __post_init__(self) -> None:
         if not self.student_id.strip():
             raise ValueError("ConcessionResult.student_id cannot be empty.")
         cat = to_decimal(self.category_rate, field_name="category_rate")
         sib = to_decimal(self.sibling_rate, field_name="sibling_rate")
+        other_r = to_decimal(self.other_heads_rate, field_name="other_heads_rate")
         if not (ZERO <= cat <= Decimal("1")):
             raise ValueError(f"category_rate must be between 0 and 1, got {cat}")
         if not (ZERO <= sib <= Decimal("1")):
             raise ValueError(f"sibling_rate must be between 0 and 1, got {sib}")
+        if not (ZERO <= other_r <= Decimal("1")):
+            raise ValueError(f"other_heads_rate must be between 0 and 1, got {other_r}")
         if self.combined_rate is None:
             comb = min(Decimal("1"), cat + sib)
         else:
@@ -212,6 +217,7 @@ class ConcessionResult:
         object.__setattr__(self, "category_rate", cat)
         object.__setattr__(self, "sibling_rate", sib)
         object.__setattr__(self, "combined_rate", comb)
+        object.__setattr__(self, "other_heads_rate", other_r)
         if self.net_tuition is not None:
             nt = round_currency(to_decimal(self.net_tuition, field_name="net_tuition"))
             if nt < ZERO:
@@ -225,7 +231,7 @@ class ConcessionResult:
         *,
         student_id: str,
     ) -> "ConcessionResult":
-        """Normalize None, a mapping, or a ConcessionResult instance."""
+        """Normalize None, a mapping (including StudentConcessionProfile keys), or ConcessionResult."""
         if concession is None:
             return cls(student_id=student_id)
         if isinstance(concession, cls):
@@ -241,12 +247,19 @@ class ConcessionResult:
                 raise ValueError(
                     f"Concession student_id {cid!r} does not match student_id {student_id!r}."
                 )
+            combined = concession.get(
+                "combined_rate", concession.get("tuition_discount_pct")
+            )
+            other_r = concession.get(
+                "other_heads_rate", concession.get("other_heads_discount_pct", ZERO)
+            )
             return cls(
                 student_id=cid,
                 category_rate=concession.get("category_rate", ZERO),
                 sibling_rate=concession.get("sibling_rate", ZERO),
-                combined_rate=concession.get("combined_rate"),
+                combined_rate=combined,
                 net_tuition=concession.get("net_tuition"),
+                other_heads_rate=other_r,
             )
         raise TypeError(f"Unsupported concession input type: {type(concession).__name__}")
 

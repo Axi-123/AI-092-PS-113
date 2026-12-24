@@ -193,6 +193,17 @@ def generate_installment_schedule(
     tuition_shares = _split_equal_with_last_residue(tuition_payable, n_months)
     other_shares = _split_equal_with_last_residue(other_payable, n_months)
 
+    # BR-01 floors the combined whole-rupee demand. Keep the existing paise
+    # split for fractional cards. January receives the remaining amount by head.
+    if calculated_fee.annual_total == calculated_fee.annual_total.to_integral_value():
+        base = calculated_fee.annual_total // n_months
+        tuition_base = min(base, (tuition_payable / n_months).quantize(CENT, rounding=ROUND_DOWN))
+        other_base = base - tuition_base
+        if other_base * (n_months - 1) > other_payable:
+            other_base = (other_payable / n_months).quantize(CENT, rounding=ROUND_DOWN)
+            tuition_base = base - other_base
+        tuition_shares = [tuition_base] * (n_months - 1) + [tuition_payable - tuition_base * (n_months - 1)]
+        other_shares = [other_base] * (n_months - 1) + [other_payable - other_base * (n_months - 1)]
     schedule = []
     for idx, (yr, mo) in enumerate(target_months, start=1):
         due = date(yr, mo, monthly_due_day)
@@ -224,7 +235,7 @@ def change_payment_plan(
     admission_fee: Optional[DecimalInput] = None,
     is_mid_year: bool = False,
     admission_date: Optional[DateInput] = None,
-    calendar: ProrationCalendar = ProrationCalendar.ACADEMIC_YEAR_12,
+    calendar: ProrationCalendar = ProrationCalendar.BILLING_10,
     monthly_due_day: int = 10,
 ) -> tuple[CalculatedFee, list[Installment]]:
     """Switch a student's payment plan strictly before the first due date (BR-01, V08)."""

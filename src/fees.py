@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-import csv
 from decimal import Decimal
 from enum import Enum
 from pathlib import Path
 from typing import Any, Mapping, Optional, Union
 
+from src.rate_csv import rate_rows
 from src.models import (
     CalculatedFee,
     ConcessionResult,
@@ -54,22 +54,7 @@ def load_fee_cards_csv(csv_path: Union[str, Path]) -> dict[str, FeeStructure]:
     fee_cards: dict[str, FeeStructure] = {}
 
     with path.open("r", encoding="utf-8-sig", newline="") as handle:
-        reader = csv.DictReader(handle)
-        if reader.fieldnames is None:
-            raise ValueError(f"Fee-card CSV is empty: {path}")
-        normalized_headers = {col.strip().lower() for col in reader.fieldnames if col}
-        missing = required_cols - normalized_headers
-        if missing:
-            raise ValueError(
-                f"Fee-card CSV {path} missing required columns: {sorted(missing)}"
-            )
-
-        for row_num, raw_row in enumerate(reader, start=2):
-            row = {
-                k.strip().lower(): (v.strip() if v is not None else "")
-                for k, v in raw_row.items()
-                if k is not None
-            }
+        for row_num, row in rate_rows(handle, path, required_cols):
             grade = row.get("grade", "")
             if not grade:
                 raise ValueError(f"Blank grade in fee-card CSV {path} at row {row_num}.")
@@ -171,8 +156,16 @@ def _apply_concession_and_plan(
         plan_discount = ZERO
 
     net_tuition_payable = round_currency(net_tuition - plan_discount)
+
+    # Apply other-heads concession rate (e.g., EWS 50% on standard heads; never on admission_fee)
+    other_factor = Decimal("1") - concession_obj.other_heads_rate
+    net_development = round_currency(development * other_factor)
+    net_lab = round_currency(lab * other_factor)
+    net_activity = round_currency(activity * other_factor)
+    net_exam = round_currency(exam * other_factor)
+
     non_tuition_total = round_currency(
-        development + lab + activity + exam + admission_fee
+        net_development + net_lab + net_activity + net_exam + admission_fee
     )
     annual_total = round_currency(net_tuition_payable + non_tuition_total)
 
@@ -181,11 +174,12 @@ def _apply_concession_and_plan(
         "tuition_after_concession": net_tuition,
         "plan_discount": plan_discount,
         "tuition_net_payable": net_tuition_payable,
-        "development": development,
-        "lab": lab,
-        "activity": activity,
-        "exam": exam,
+        "development": net_development,
+        "lab": net_lab,
+        "activity": net_activity,
+        "exam": net_exam,
         "admission_fee": admission_fee,
+        "other_heads_discount_rate": concession_obj.other_heads_rate,
     }
 
     return CalculatedFee(
@@ -282,12 +276,15 @@ def compute_mid_year_proration_window(
     admission_date: DateInput,
     academic_year: int,
     *,
-    calendar: ProrationCalendar = ProrationCalendar.ACADEMIC_YEAR_12,
+    calendar: ProrationCalendar = ProrationCalendar.BILLING_10,
+    allow_prior_year_as_full: bool = False,
 ) -> tuple[tuple[int, int], int, int]:
     """Return (included_start_month, remaining_months, total_calendar_months).
 
     Under BR-08: admission on or before the 15th includes the admission month;
     admission on or after the 16th starts billing from the following month.
+    Dates before the academic year start or whose effective start falls past
+    the academic year end raise ValueError (unless allow_prior_year_as_full=True).
     """
     adm = parse_iso_date(admission_date, field_name="admission_date")
     months = _calendar_months_for_year(academic_year, calendar)
@@ -295,7 +292,12 @@ def compute_mid_year_proration_window(
 
     year_start = months[0]
     if (adm.year, adm.month) < year_start:
-        return year_start, total_months, total_months
+        if allow_prior_year_as_full:
+            return year_start, total_months, total_months
+        raise ValueError(
+            f"Admission date {adm.isoformat()} falls before academic year "
+            f"{academic_year}-{academic_year + 1} start ({year_start[0]:04d}-{year_start[1]:02d})."
+        )
 
     if adm.day <= 15:
         included_start = (adm.year, adm.month)
@@ -328,7 +330,8 @@ def calculate_mid_year_fee(
     grade: Optional[str] = None,
     include_admission_fee: bool = True,
     admission_fee: Optional[DecimalInput] = None,
-    calendar: ProrationCalendar = ProrationCalendar.ACADEMIC_YEAR_12,
+    calendar: ProrationCalendar = ProrationCalendar.BILLING_10,
+    allow_prior_year_as_full: bool = False,
 ) -> CalculatedFee:
     """Mid-year admission fee calculation (BR-08, BR-12).
 
@@ -352,7 +355,10 @@ def calculate_mid_year_fee(
         )
 
     included_start, remaining_months, total_months = compute_mid_year_proration_window(
-        resolved_adm_date, academic_year, calendar=calendar
+        resolved_adm_date,
+        academic_year,
+        calendar=calendar,
+        allow_prior_year_as_full=allow_prior_year_as_full,
     )
 
     ratio = Decimal(remaining_months) / Decimal(total_months)
@@ -398,7 +404,8 @@ def mid_year_fee_breakdown(
     grade: Optional[str] = None,
     include_admission_fee: bool = True,
     admission_fee: Optional[DecimalInput] = None,
-    calendar: ProrationCalendar = ProrationCalendar.ACADEMIC_YEAR_12,
+    calendar: ProrationCalendar = ProrationCalendar.BILLING_10,
+    allow_prior_year_as_full: bool = False,
 ) -> CalculatedFee:
     """Alias for calculate_mid_year_fee."""
     return calculate_mid_year_fee(
